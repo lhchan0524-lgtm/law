@@ -22,7 +22,8 @@
 .slotline b{font-size:var(--fs-18);color:var(--c-brand);white-space:nowrap;flex:none;}
 .slotline.full b{color:var(--c-text);}
 .meta{display:grid;grid-template-columns:auto 1fr;gap:.25rem .8rem;margin-top:var(--sp-3);font-size:var(--fs-14);}
-.meta dt{color:var(--c-text-3);font-weight:600;} .meta dd{margin:0;color:var(--c-text);font-weight:600;}
+.meta dt{color:var(--c-text-3);font-weight:600;} .meta dd{margin:0;color:var(--c-text);font-weight:600;line-height:1.5;}
+.meta{gap:.45rem .9rem;}
 
 .rolemap{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--sp-1);margin:0 0 var(--sp-4);}
 .rolemap div{border:1px solid var(--c-border);border-radius:var(--radius);background:var(--c-sunken);padding:.45rem .25rem;text-align:center;font-size:var(--fs-12);color:var(--c-text-3);font-weight:600;line-height:1.35;}
@@ -149,9 +150,11 @@ fieldset.member .field:last-child{margin-bottom:0;}
   for (let i = 0; i < N; i++) draft.m.push({ name: '', sid: '', role: '', career: '' });
 
   try { myId = localStorage.getItem(LS) || null; } catch (e) {}
-  el('cWhen').textContent = ((CFG.program || {}).when || '').split('·')[0].trim() || '—';
+  el('cWhen').textContent = (CFG.program || {}).short || ((CFG.program || {}).when || '').split('·')[0].trim() || '—';
   const PG = CFG.program || {};
-  el('metaBox').innerHTML = (PG.when ? '<dt>일시</dt><dd>' + esc(PG.when) + '</dd>' : '') + (PG.place ? '<dt>장소</dt><dd>' + esc(PG.place) + '</dd>' : '') + '<dt>정원</dt><dd>' + CAP + '개 조 (' + (CAP * 4) + '명) · 선착순</dd>';
+  const row = (k, v) => v ? '<dt>' + k + '</dt><dd>' + v + '</dd>' : '';
+  el('metaBox').innerHTML = row('일시', String(PG.when || '').split(/\s*·\s*/).map(esc).join('<br>')) + row('장소', esc(PG.place || '')) +
+    row('대상', esc(PG.target || ('선착순 ' + CAP + '개 조 (' + (CAP * 4) + '명)'))) + row('준비물', esc(PG.bring || ''));
   el('capTxt').textContent = CAP;
 
   const ordered = () => Object.keys(SIGNUPS).map((id) => Object.assign({ id: id }, SIGNUPS[id])).sort((a, b) => (a.at || 0) - (b.at || 0));
