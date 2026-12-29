@@ -157,6 +157,20 @@ table.ans td.wait{color:#B7BEC8;text-align:center;vertical-align:middle;}
 .xs{display:grid;grid-template-columns:1fr 1fr;gap:.8em;margin-top:.8em;}
 .xs div{border:1px solid #C9D8EE;background:#F5F8FD;padding:.5em .8em;font-size:.95em;line-height:1.45;}
 .xs b{display:block;font-size:.82em;color:var(--ink);margin-bottom:.1em;}
+/* 발표 때 띄우는 학생 의견서 · 보고서 */
+table.ans.op thead th span{font-size:.82em;}
+table.ans.op td{white-space:pre-line;line-height:1.5;}
+table.ans.op td.law{font-weight:700;color:var(--ink);font-size:.9em;}
+.one .q{margin:0 0 .8em;font-size:1.05em;color:var(--t2);font-weight:600;}
+.one dl{margin:0;display:grid;grid-template-columns:7.4em minmax(0,1fr);border-top:1px solid #D5DBE3;}
+.one dt,.one dd{margin:0;padding:.6em 0;border-bottom:1px solid #E5E8EC;line-height:1.5;}
+.one dt{font-size:1.05em;font-weight:800;color:var(--t2);line-height:1.7;}
+.one dd{font-size:1.3em;white-space:pre-line;overflow-wrap:anywhere;} .one dd b{color:var(--ink);} .one dd.s{font-size:1.05em;color:var(--t2);}
+.one .none{padding:2em 0;text-align:center;font-size:1.3em;color:var(--t3);}
+.rp{width:100%;border-collapse:collapse;}
+.rp th,.rp td{border:1px solid #D5DBE3;padding:.5em .7em;text-align:left;vertical-align:top;line-height:1.42;}
+.rp thead th{background:#F4F6F9;font-size:.85em;color:var(--t2);}
+.rp td.n{width:2.6em;text-align:center;font-weight:800;color:var(--brand);font-size:1.25em;} .rp td.w{font-size:1.25em;font-weight:700;}
 .bside{display:flex;flex-direction:column;gap:.8em;min-height:0;overflow:hidden;}
 .bbox{background:#fff;border:1px solid #D5DBE3;flex:none;}
 .bbox h3{margin:0;padding:.5em .9em;font-size:.88em;color:var(--t2);background:#F7F8FA;border-bottom:1px solid #E5E8EC;display:flex;justify-content:space-between;}
@@ -274,14 +288,14 @@ input.txt:focus,textarea.txt:focus,select.txt:focus{outline:none;border-color:va
   window.addEventListener('storage', (e) => { if (e.key === SK) { try { SOL = JSON.parse(e.newValue || 'null'); } catch (x) {} render(); } });
 
   /* ── 진행 상태 ── */
-  const st = () => Object.assign({ step: 0, qr: 'student', reopen: false, timer: null }, ST || {});
+  const st = () => Object.assign({ step: 0, qr: 'student', reopen: false, timer: null, view: 'op', one: -1 }, ST || {});
   function setST(patch) { const s = Object.assign(st(), patch); ST = s; LAWDB.setState(s); render(); }
   function leftOf(t) { if (!t) return 0; return Math.max(0, Math.round(t.run ? (t.end - Date.now()) / 1000 : (t.left || 0))); }
   function goStep(i) {
     i = Math.max(0, Math.min(STEPS.length - 1, i));
     const sec = STEPS[i].min * 60, cur = st();
     let qr = cur.qr; if (i === 1 && qr === 'student') qr = 'off'; if (STEPS[i].key === 'end') qr = 'reflect';
-    setST({ step: i, qr: qr, timer: sec ? { run: false, left: sec, total: sec } : null });
+    setST({ step: i, qr: qr, view: 'op', one: -1, timer: sec ? { run: false, left: sec, total: sec } : null });
   }
   function timer(cmd, arg) {
     const t = st().timer || { run: false, left: STEPS[st().step].min * 60, total: STEPS[st().step].min * 60 };
@@ -308,8 +322,9 @@ input.txt:focus,textarea.txt:focus,select.txt:focus{outline:none;border-color:va
   function fitStage() {
     const box = el('bFitBox'), f = el('bStage'); if (!box || box.clientHeight < 10) return;
     const base = parseFloat(getComputedStyle(document.body).fontSize);
+    const cs = getComputedStyle(box), room = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
     let lo = base * .55, hi = base * 1.6;
-    for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; f.style.fontSize = m + 'px'; if (f.scrollHeight <= box.clientHeight - 24 && f.scrollWidth <= box.clientWidth) lo = m; else hi = m; }
+    for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; f.style.fontSize = m + 'px'; if (f.scrollHeight <= room && f.scrollWidth <= box.clientWidth) lo = m; else hi = m; }
     f.style.fontSize = lo + 'px';
   }
   window.addEventListener('resize', () => { if (BOARD) fitStage(); });
@@ -325,6 +340,33 @@ input.txt:focus,textarea.txt:focus,select.txt:focus{outline:none;border-color:va
     const xs = [0, 1].map((i) => P[cid + '-x' + i]).filter(Boolean);
     return h + (xs.length ? '<div class="xs">' + xs.map((x) => '<div><b>얽힌 쟁점 · ' + esc(x.head) + '</b>' + esc(x.text) + '</div>').join('') + '</div>' : '');
   }
+  /* 발표하는 조의 의견서. 네 명을 함께 띄울 때는 앞부분만, 한 명씩 띄울 때는 전체를 보여 준다 */
+  const cut = (t, n) => { const x = String(t || '').trim().replace(/\s*\n\s*/g, ' '); return x.length > n ? x.slice(0, n).replace(/\s+\S{0,3}$/, '') + '…' : x; };
+  const lawsOf = (o) => ((o && o.laws) || []).filter((x) => x && String(x.name || '').trim());
+  const TVLAB = { op: '의견서', rep: '보고서', sol: '해설' };
+  function opBoard(gi, one, c, g) {
+    const O = OPS['g' + gi] || {}, nm = (r) => { const m = g && g.members.find((x) => x.r === r); return (O['r' + r] && O['r' + r].name) || (m ? m.name : ''); };
+    if (one >= 0) {
+      const o = O['r' + one], ask = c && c.q && c.q[RK[one]];
+      let h = '<div class="one">' + (ask ? '<p class="q">의뢰인의 질문 · ' + esc(ask.q) + '</p>' : '');
+      if (!o) return h + '<p class="none">아직 제출한 의견서가 없습니다.</p></div>';
+      h += '<dl><dt>근거 조문</dt><dd>' + (lawsOf(o).map((x) => '<b>' + esc(x.name) + ' ' + esc(x.art) + '</b>' + (x.mine ? ' ' + esc(String(x.mine).trim()) : '')).join('<br>') || '—') + '</dd>' +
+        '<dt>나의 판단</dt><dd>' + esc(String(o.judge || '').trim() || '—') + '</dd><dt>의뢰인 조언</dt><dd>' + esc(String(o.advice || '').trim() || '—') + '</dd>';
+      const ev = (o.ev || []).map(esc).join(', ');
+      if (ev || o.evNote) h += '<dt>쓴 증거</dt><dd class="s">' + ev + (o.evNote ? (ev ? ' · ' : '') + esc(o.evNote) : '') + '</dd>';
+      return h + '</dl></div>';
+    }
+    const rows = [['근거 조문', 'law', (o) => lawsOf(o).map((x) => esc(x.name) + ' ' + esc(x.art)).join('<br>')], ['나의 판단', '', (o) => esc(cut(o.judge, 130))], ['의뢰인 조언', '', (o) => esc(cut(o.advice, 75))]];
+    return '<table class="ans op"><thead><tr><th style="width:6.2em;background:#fff;border-top-width:1px"></th>' + ROLES.map((rn, i) => '<th style="border-top-color:' + RC[i] + '"><b style="color:' + RC[i] + '">' + esc(rn) + '</b><span>' + (esc(nm(i)) || '—') + '</span></th>').join('') + '</tr></thead><tbody>' +
+      rows.map(([l, k, f], ri) => '<tr><th>' + l + '</th>' + [0, 1, 2, 3].map((r) => { const o = O['r' + r]; return o ? '<td class="' + k + '">' + (f(o) || '—') + '</td>' : '<td class="wait">' + (ri ? '—' : '제출 전') + '</td>'; }).join('') + '</tr>').join('') + '</tbody></table>';
+  }
+  function repBoard(gi) {
+    const p = REPS['g' + gi]; if (!p) return '<div class="one"><p class="none">아직 제출한 보고서가 없습니다.</p></div>';
+    const X = (p.cross || []).filter((x) => x && x.issue);
+    return '<table class="rp"><thead><tr><th></th><th>의뢰인이 먼저 해야 할 일</th><th>이 순서인 이유</th><th style="width:7em">담당</th></tr></thead><tbody>' +
+      (p.todo || []).map((x, i) => x && x.what ? '<tr><td class="n">' + (i + 1) + '</td><td class="w">' + esc(x.what) + '</td><td>' + esc(x.why) + '</td><td>' + esc(x.role) + '</td></tr>' : '').join('') + '</tbody></table>' +
+      (X.length ? '<div class="xs">' + X.map((x) => '<div><b>얽힌 쟁점 · ' + esc(x.issue) + '</b>' + (x.roles && x.roles.length ? esc(x.roles.map((r) => ROLES[r]).join(', ')) + '<br>' : '') + esc(cut(x.concl, 160)) + '</div>').join('') + '</div>' : '');
+  }
   function renderBoard() {
     const s = st(), cur = STEPS[s.step], gs = R.groups(SIGN), P = CFG.program || {};
     el('bMeta').innerHTML = esc(P.when || '') + '<br>' + esc(P.place || '');
@@ -336,8 +378,10 @@ input.txt:focus,textarea.txt:focus,select.txt:focus{outline:none;border-color:va
     const caseOfG = (gi) => { const g = gs.find((x) => x.g === gi); return R.caseOf(g ? g.caseId : (CFG.caseOfGroup || [1, 2, 3, 4])[gi - 1]); };
     let h;
     if (cur.key === 'pres') {
-      const c = caseOfG(cur.group);
-      h = '<div class="ph">' + esc(cur.name) + (c ? ' · ' + esc(c.title) : '') + '<small>발표가 끝나면 해설이 공개됩니다</small></div>' + (c ? ansBoard(c.id) : '');
+      const c = caseOfG(cur.group), g = gs.find((x) => x.g === cur.group), mm = s.one >= 0 && g ? g.members.find((x) => x.r === s.one) : null;
+      const who = s.one >= 0 ? ((OPS['g' + cur.group] || {})['r' + s.one] || {}).name || (mm ? mm.name : '') : '';
+      h = '<div class="ph">' + esc(cur.name) + (c ? ' · ' + esc(c.title) : '') + '<small>' + (s.view === 'sol' ? '해설' : s.view === 'rep' ? '합동 상담 보고서' : s.one >= 0 ? esc(ROLES[s.one]) + ' 의견서' + (who ? ' · ' + esc(who) : '') : '전문가 의견서') + '</small></div>' +
+        (s.view === 'sol' ? (c ? ansBoard(c.id) : '') : s.view === 'rep' ? repBoard(cur.group) : opBoard(cur.group, s.one, c, g));
     } else {
       h = '<h1>' + esc(cur.name) + '</h1>' + (cur.say ? '<p class="say">' + esc(cur.say) + '</p>' : '') + '<ol>' + cur.list.map((x) => '<li><span>' + x + '</span></li>').join('') + '</ol>';
     }
@@ -403,12 +447,14 @@ input.txt:focus,textarea.txt:focus,select.txt:focus{outline:none;border-color:va
       '<div class="kv"><span>타이머</span><div class="row"><span class="clock num ' + (!t ? '' : left <= 0 ? 'zero' : left <= 60 ? 'low' : '') + '" id="cClock">' + (t ? fmt(left) : '—') + '</span>' +
         '<button class="btn primary" id="tGo">' + (t && t.run ? '멈춤' : '시작') + '</button><button class="btn" id="tRe">다시</button><button class="btn" id="tPl">+1분</button>' +
         [1, 2, 3, 12, 25].map((m) => '<button class="btn ghost sm tSet" data-m="' + m + '">' + m + '분</button>').join('') + '</div>' +
+      (cur.key === 'pres' ? '<span>TV에 띄우기</span><div class="row"><div class="seg" id="vwSeg">' + ['op', 'rep', 'sol'].map((k) => '<button data-v="' + k + '" aria-pressed="' + (s.view === k) + '">' + TVLAB[k] + '</button>').join('') + '</div>' +
+        (s.view === 'op' ? '<div class="seg" id="oneSeg">' + [-1, 0, 1, 2, 3].map((r) => '<button data-o="' + r + '" aria-pressed="' + (s.one === r) + '">' + (r < 0 ? '네 명 함께' : esc(ROLES[r])) + '</button>').join('') + '</div>' : '') + '</div>' : '') +
       '<span>공지 QR</span><div class="seg" id="qrSeg">' + [['off', '끔'], ['student', '의견서 작성기'], ['reflect', '성찰 과제']].map(([k, n]) => '<button data-q="' + k + '" aria-pressed="' + (s.qr === k) + '">' + n + '</button>').join('') + '</div>' +
       '<span>제출</span><div class="row"><div class="seg" id="reSeg"><button data-r="0" aria-pressed="' + !s.reopen + '">단계에 따라</button><button data-r="1" aria-pressed="' + !!s.reopen + '">모두 다시 열기</button></div><span class="note">의견서는 1~3단계, 보고서는 2~7단계에 열립니다</span></div>' +
       '</div><p class="note" style="margin:.8rem 0 0">공지 화면은 위쪽 [공지 화면 열기]로 새 창을 열어 TV로 보내세요. 학생 휴대폰의 타이머·단계도 함께 바뀝니다. 단축키: 스페이스 = 타이머, → / ← = 단계</p></section>';
     h += '<section class="card"><h2>의견서 제출 현황 <small>' + countOps() + ' / ' + gs.length * 4 + '</small></h2>' + subGrid(gs, true) + '</section></div>';
     /* 해설 공개 */
-    h += '<section class="card"><h2>해설 공개 <small>발표가 끝난 조부터 칸을 눌러 공개하세요. 공지 화면과 학생 휴대폰에 곧바로 뜹니다.</small></h2>';
+    h += '<section class="card"><h2>해설 공개 <small>발표가 끝난 조부터 칸을 눌러 공개하세요. 공지 화면이 의견서에서 해설로 바뀌고, 학생 휴대폰에도 곧바로 뜹니다.</small></h2>';
     if (!SOL) h += '<p class="note warn">해설.json을 먼저 불러오세요 (위 주황 줄 또는 [설정] 탭).</p>';
     else {
       h += '<div class="row" style="margin-bottom:.7rem"><div class="seg" id="gSeg">' + R.GROUPS.map((gl, i) => { const cid = (CFG.caseOfGroup || [1, 2, 3, 4])[i]; const c = R.caseOf(cid);
@@ -430,6 +476,8 @@ input.txt:focus,textarea.txt:focus,select.txt:focus{outline:none;border-color:va
     el('tGo').onclick = () => timer('toggle'); el('tRe').onclick = () => timer('reset'); el('tPl').onclick = () => timer('plus');
     el('view').querySelectorAll('.tSet').forEach((b) => b.onclick = () => timer('set', +b.dataset.m));
     el('qrSeg').querySelectorAll('button').forEach((b) => b.onclick = () => setST({ qr: b.dataset.q }));
+    if (el('vwSeg')) el('vwSeg').querySelectorAll('button').forEach((b) => b.onclick = () => setST({ view: b.dataset.v, one: -1 }));
+    if (el('oneSeg')) el('oneSeg').querySelectorAll('button').forEach((b) => b.onclick = () => setST({ one: +b.dataset.o }));
     el('reSeg').querySelectorAll('button').forEach((b) => b.onclick = () => setST({ reopen: b.dataset.r === '1' }));
     bindSubGrid();
     if (SOL) {
@@ -448,7 +496,10 @@ input.txt:focus,textarea.txt:focus,select.txt:focus{outline:none;border-color:va
   function reveal(keys, on) {
     const p = Object.assign({}, PUB || {});
     keys.forEach((k) => { if (on) { const v = solItem(k); if (v) p[k] = v; } else delete p[k]; });
-    PUB = p; LAWDB.setPub(p); render(true);
+    PUB = p; LAWDB.setPub(p);
+    const cur = STEPS[st().step];
+    if (on && cur.key === 'pres' && cur.group === revG && st().view !== 'sol') setST({ view: 'sol', one: -1 });
+    render(true);
   }
   const countOps = () => Object.keys(OPS).reduce((n, g) => n + Object.keys(OPS[g] || {}).length, 0);
   function subGrid(gs, compact) {
